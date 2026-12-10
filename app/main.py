@@ -13,6 +13,7 @@ from app.models.instance import Instance
 from app.routers.auth import router as auth_router
 from app.routers.instances import router as instances_router
 from app.services.reconciliation_service import reconcile_deleting_instances
+from fastapi.middleware.cors import CORSMiddleware
 
 
 @asynccontextmanager
@@ -37,6 +38,7 @@ async def lifespan(app: FastAPI):
     yield
 
 
+
 app = FastAPI(
     title="MiniCloud API",
     description="A Mini Cloud Compute Management Platform",
@@ -44,6 +46,17 @@ app = FastAPI(
     lifespan=lifespan
 )
 
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+    ],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 # Register API routers
 app.include_router(auth_router)
