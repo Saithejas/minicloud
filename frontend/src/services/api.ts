@@ -45,6 +45,9 @@ export const instanceApi = {
   getById: (id: number) =>
     api.get<Instance>(`/instances/${id}`),
 
+  getMetrics: (id: number) =>
+    api.get(`/instances/${id}/metrics`),
+
   create: (data: InstanceCreate) =>
     api.post<Instance>("/instances/", data),
 

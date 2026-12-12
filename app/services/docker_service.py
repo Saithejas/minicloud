@@ -140,3 +140,87 @@ def container_exists(container_id):
         raise RuntimeError(
             "Failed to check Docker container"
         ) from error
+
+
+def get_container_metrics(container_id):
+    try:
+        client = get_docker_client()
+        container = client.containers.get(container_id)
+        container.reload()
+
+        if container.status != "running":
+            return {
+                "status": container.status,
+                "cpu_percent": 0.0,
+                "memory_usage_mb": 0.0,
+                "memory_limit_mb": 0.0,
+                "memory_percent": 0.0
+            }
+
+        stats = container.stats(stream=False)
+
+        # CPU usage calculation
+        cpu_stats = stats["cpu_stats"]
+        precpu_stats = stats["precpu_stats"]
+
+        cpu_delta = (
+            cpu_stats["cpu_usage"]["total_usage"]
+            - precpu_stats["cpu_usage"]["total_usage"]
+        )
+
+        system_delta = (
+            cpu_stats["system_cpu_usage"]
+            - precpu_stats["system_cpu_usage"]
+        )
+
+        online_cpus = cpu_stats.get(
+            "online_cpus",
+            len(cpu_stats["cpu_usage"].get("percpu_usage", []))
+        )
+
+        cpu_percent = 0.0
+
+        if system_delta > 0 and cpu_delta >= 0:
+            cpu_percent = (
+                cpu_delta / system_delta
+            ) * online_cpus * 100.0
+
+        # Memory usage calculation
+        memory_stats = stats["memory_stats"]
+
+        memory_usage = memory_stats["usage"]
+        memory_limit = memory_stats["limit"]
+
+        # Exclude reclaimable cache where available (cgroup v1).
+        cache = memory_stats.get("stats", {}).get(
+            "cache",
+            memory_stats.get("stats", {}).get("inactive_file", 0)
+        )
+
+        memory_usage = max(memory_usage - cache, 0)
+
+        memory_usage_mb = memory_usage / (1024 * 1024)
+        memory_limit_mb = memory_limit / (1024 * 1024)
+
+        memory_percent = (
+            (memory_usage / memory_limit) * 100
+            if memory_limit > 0
+            else 0.0
+        )
+
+        return {
+            "status": container.status,
+            "cpu_percent": round(cpu_percent, 2),
+            "memory_usage_mb": round(memory_usage_mb, 2),
+            "memory_limit_mb": round(memory_limit_mb, 2),
+            "memory_percent": round(memory_percent, 2)
+        }
+
+    except NotFound as error:
+        raise ValueError("Docker container not found") from error
+
+    except DockerException as error:
+        raise RuntimeError("Failed to retrieve container metrics") from error
+
+    except (KeyError, TypeError, ZeroDivisionError) as error:
+        raise RuntimeError("Invalid Docker metrics response") from error

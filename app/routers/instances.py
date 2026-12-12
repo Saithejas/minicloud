@@ -10,11 +10,12 @@ from app.core.dependencies import get_current_user
 
 from app.services.docker_service import (
     create_container,
-    get_container_status,
     start_container,
     stop_container,
     restart_container,
-    delete_container
+    delete_container,
+    get_container_status,
+    get_container_metrics
 )
 
 
@@ -327,4 +328,38 @@ def remove_instance(
                 "Docker container was deleted, but database cleanup "
                 "failed. Instance remains marked as deleting."
             )
+        )
+
+
+@router.get("/{instance_id}/metrics")
+def get_instance_metrics(
+    instance_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    instance = get_owned_instance(
+        instance_id,
+        current_user,
+        db
+    )
+
+    if not instance.container_id:
+        raise HTTPException(
+            status_code=400,
+            detail="Instance has no Docker container"
+        )
+
+    try:
+        return get_container_metrics(instance.container_id)
+
+    except ValueError as error:
+        raise HTTPException(
+            status_code=404,
+            detail=str(error)
+        )
+
+    except RuntimeError as error:
+        raise HTTPException(
+            status_code=503,
+            detail=str(error)
         )
