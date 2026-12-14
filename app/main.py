@@ -1,8 +1,10 @@
 
+import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from sqlalchemy import text
+from fastapi.middleware.cors import CORSMiddleware
 
 from app.database.connection import engine, Base, SessionLocal
 
@@ -13,7 +15,6 @@ from app.models.instance import Instance
 from app.routers.auth import router as auth_router
 from app.routers.instances import router as instances_router
 from app.services.reconciliation_service import reconcile_deleting_instances
-from fastapi.middleware.cors import CORSMiddleware
 
 
 @asynccontextmanager
@@ -38,7 +39,6 @@ async def lifespan(app: FastAPI):
     yield
 
 
-
 app = FastAPI(
     title="MiniCloud API",
     description="A Mini Cloud Compute Management Platform",
@@ -47,20 +47,28 @@ app = FastAPI(
 )
 
 
+# Configure allowed frontend origins through environment variables
+frontend_origins = os.getenv(
+    "FRONTEND_ORIGINS",
+    "http://localhost:5173,http://127.0.0.1:5173,"
+    "http://localhost:4173,http://127.0.0.1:4173"
+)
+
+allowed_origins = [
+    origin.strip()
+    for origin in frontend_origins.split(",")
+    if origin.strip()
+]
+
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-        "http://localhost:4173",
-        "http://127.0.0.1:4173",
-        "http://192.168.1.35:5173",
-        "http://192.168.1.35:4173",
-    ],
+    allow_origins=allowed_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
 
 # Register API routers
 app.include_router(auth_router)
