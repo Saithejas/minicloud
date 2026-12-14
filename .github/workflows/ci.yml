@@ -44,6 +44,9 @@ jobs:
           pip install -r requirements.txt
 
       - name: Run backend tests
+        env:
+          SECRET_KEY: "minicloud-ci-test-secret-not-for-production"
+          DATABASE_URL: "postgresql+psycopg://minicloud_user:minicloud_password@localhost:5434/minicloud_test_db"
         run: pytest -v
 
   frontend-build:
