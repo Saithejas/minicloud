@@ -8,6 +8,8 @@ from docker.errors import (
     APIError
 )
 
+import time
+
 ALLOWED_IMAGES = {
     "python:3.12-slim",
     "nginx:alpine"
@@ -21,6 +23,7 @@ def get_docker_client():
         return client
     except DockerException as error:
         raise RuntimeError("Docker service is unavailable") from error
+
 
 
 def create_container(name, image, cpu_limit, memory_limit):
@@ -45,7 +48,12 @@ def create_container(name, image, cpu_limit, memory_limit):
             # Security restrictions
             cap_drop=["ALL"],
             security_opt=["no-new-privileges:true"],
-            privileged=False
+            privileged=False,
+
+            # Restart policy
+            restart_policy={
+                "Name": "unless-stopped"
+            }
         )
 
         return container
@@ -55,6 +63,7 @@ def create_container(name, image, cpu_limit, memory_limit):
 
     except DockerException as error:
         raise RuntimeError("Failed to create Docker container") from error
+
 
 
 def start_container(container_id):
@@ -142,6 +151,7 @@ def container_exists(container_id):
         ) from error
 
 
+
 def get_container_metrics(container_id):
     try:
         client = get_docker_client()
@@ -157,33 +167,39 @@ def get_container_metrics(container_id):
                 "memory_percent": 0.0
             }
 
+        # Take two fresh Docker snapshots
+        previous_stats = container.stats(stream=False)
+
+        time.sleep(1)
+
         stats = container.stats(stream=False)
 
-        # CPU usage calculation
-        cpu_stats = stats["cpu_stats"]
-        precpu_stats = stats["precpu_stats"]
+        # CPU usage calculation using two snapshots
+        previous_cpu = previous_stats["cpu_stats"]
+        current_cpu = stats["cpu_stats"]
 
         cpu_delta = (
-            cpu_stats["cpu_usage"]["total_usage"]
-            - precpu_stats["cpu_usage"]["total_usage"]
+            current_cpu["cpu_usage"]["total_usage"]
+            - previous_cpu["cpu_usage"]["total_usage"]
         )
 
         system_delta = (
-            cpu_stats["system_cpu_usage"]
-            - precpu_stats["system_cpu_usage"]
+            current_cpu["system_cpu_usage"]
+            - previous_cpu["system_cpu_usage"]
         )
 
-        online_cpus = cpu_stats.get(
-            "online_cpus",
-            len(cpu_stats["cpu_usage"].get("percpu_usage", []))
-        )
+        online_cpus = current_cpu.get("online_cpus") or len(
+            current_cpu["cpu_usage"].get("percpu_usage", [])
+        ) or 1
 
         cpu_percent = 0.0
 
         if system_delta > 0 and cpu_delta >= 0:
             cpu_percent = (
-                cpu_delta / system_delta
-            ) * online_cpus * 100.0
+                (cpu_delta / system_delta)
+                * online_cpus
+                * 100.0
+            )
 
         # Memory usage calculation
         memory_stats = stats["memory_stats"]
@@ -191,7 +207,6 @@ def get_container_metrics(container_id):
         memory_usage = memory_stats["usage"]
         memory_limit = memory_stats["limit"]
 
-        # Exclude reclaimable cache where available (cgroup v1).
         cache = memory_stats.get("stats", {}).get(
             "cache",
             memory_stats.get("stats", {}).get("inactive_file", 0)

@@ -1,8 +1,9 @@
-from unittest.mock import MagicMock
-from app.services.docker_service import create_container
-from unittest.mock import patch
+
+from unittest.mock import MagicMock, patch
 
 from docker.errors import DockerException
+
+from app.services.docker_service import create_container
 
 
 def test_create_instance_when_docker_unavailable(authenticated_client):
@@ -43,7 +44,6 @@ def test_create_instance_when_docker_api_fails(authenticated_client):
 
 
 def test_create_container_applies_security_restrictions():
-
     mock_client = MagicMock()
     mock_container = MagicMock()
 
@@ -70,5 +70,8 @@ def test_create_container_applies_security_restrictions():
         pids_limit=100,
         cap_drop=["ALL"],
         security_opt=["no-new-privileges:true"],
-        privileged=False
+        privileged=False,
+        restart_policy={
+            "Name": "unless-stopped"
+        }
     )

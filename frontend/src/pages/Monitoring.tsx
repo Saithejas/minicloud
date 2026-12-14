@@ -111,23 +111,24 @@ export default function Monitoring() {
         return () => window.clearInterval(interval);
     }, []);
 
-    const running = data.filter(
+    const runningInstances = data.filter(
         (item) => item.metrics?.status === "running"
-    ).length;
+    );
 
-    const totalMemory = data.reduce(
+    const running = runningInstances.length;
+
+    const totalMemory = runningInstances.reduce(
         (sum, item) => sum + (item.metrics?.memory_usage_mb ?? 0),
         0
     );
 
     const averageCpu =
-        data.length > 0
-            ? data.reduce(
+        runningInstances.length > 0
+            ? runningInstances.reduce(
                 (sum, item) => sum + (item.metrics?.cpu_percent ?? 0),
                 0
-            ) / data.length
+            ) / runningInstances.length
             : 0;
-
     if (loading) {
         return <p className="text-slate-400">Loading monitoring data...</p>;
     }
@@ -265,17 +266,68 @@ export default function Monitoring() {
                         <tbody className="divide-y divide-slate-800">
                             {data.map(({ instance, metrics, error }) => (
                                 <tr key={instance.id} className="hover:bg-slate-900">
-                                    <td className="px-6 py-4 font-medium text-white">
-                                        {instance.name}
+                                    <td className="px-6 py-4">
+                                        {(() => {
+                                            const status = metrics?.status ?? "unavailable";
+
+                                            const statusStyles: Record<string, string> = {
+                                                running: "bg-emerald-500/10 text-emerald-400",
+                                                exited: "bg-slate-500/10 text-slate-400",
+                                                stopped: "bg-slate-500/10 text-slate-400",
+                                                unavailable: "bg-red-500/10 text-red-400",
+                                            };
+
+                                            return (
+                                                <span
+                                                    className={`rounded-full px-3 py-1 text-xs font-medium ${error
+                                                            ? statusStyles.unavailable
+                                                            : statusStyles[status] ??
+                                                            "bg-yellow-500/10 text-yellow-400"
+                                                        }`}
+                                                >
+                                                    {error ? "Unavailable" : status}
+                                                </span>
+                                            );
+                                        })()}
                                     </td>
-                                    <td className="px-6 py-4 text-slate-300">
-                                        {metrics?.status ?? error ?? "Unavailable"}
+                                    <td className="px-6 py-4">
+                                        {metrics ? (
+                                            <div className="min-w-28">
+                                                <div className="mb-1 flex justify-between text-xs text-slate-300">
+                                                    <span>{metrics.cpu_percent}%</span>
+                                                </div>
+                                                <div className="h-2 overflow-hidden rounded-full bg-slate-800">
+                                                    <div
+                                                        className="h-full rounded-full bg-blue-500 transition-all"
+                                                        style={{
+                                                            width: `${Math.min(Math.max(metrics.cpu_percent, 0), 100)}%`,
+                                                        }}
+                                                    />
+                                                </div>
+                                            </div>
+                                        ) : "—"}
                                     </td>
                                     <td className="px-6 py-4 text-slate-300">
                                         {metrics ? `${metrics.cpu_percent}%` : "—"}
                                     </td>
-                                    <td className="px-6 py-4 text-slate-300">
-                                        {metrics ? `${metrics.memory_usage_mb} MB` : "—"}
+                                    <td className="px-6 py-4">
+                                        {metrics ? (
+                                            <div className="min-w-32">
+                                                <div className="mb-1 flex justify-between text-xs text-slate-300">
+                                                    <span>{metrics.memory_usage_mb} MB</span>
+                                                    <span>{metrics.memory_percent}%</span>
+                                                </div>
+
+                                                <div className="h-2 overflow-hidden rounded-full bg-slate-800">
+                                                    <div
+                                                        className="h-full rounded-full bg-purple-500 transition-all"
+                                                        style={{
+                                                            width: `${Math.min(Math.max(metrics.memory_percent, 0), 100)}%`,
+                                                        }}
+                                                    />
+                                                </div>
+                                            </div>
+                                        ) : "—"}
                                     </td>
                                     <td className="px-6 py-4 text-slate-300">
                                         {metrics ? `${metrics.memory_limit_mb} MB` : "—"}

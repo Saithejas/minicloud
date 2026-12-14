@@ -19,6 +19,22 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+// Handle expired or invalid JWT tokens.
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error.response?.status === 401) {
+      localStorage.removeItem("access_token");
+
+      if (window.location.pathname !== "/login") {
+        window.location.replace("/login");
+      }
+    }
+
+    return Promise.reject(error);
+  }
+);
+
 export interface Instance {
   id: number;
   name: string;
